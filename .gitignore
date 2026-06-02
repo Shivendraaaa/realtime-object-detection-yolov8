@@ -1,0 +1,35 @@
+# ---- Model weights (re-downloaded automatically by Ultralytics) ----
+*.pt
+
+# ---- Large media / sample videos ----
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+.env
+
+# ---- Editor / IDE ----
+.vscode/
+.idea/
+*.swp
+
+# ---- VS Code "Code Runner" temp files ----
+tempCodeRunnerFile.*
+
+# ---- OS cruft ----
+desktop.ini
+Thumbs.db
+.DS_Store

@@ -1,0 +1,7 @@
+# Core dependencies for the real-time detection & tracking scripts
+ultralytics>=8.0.0        # YOLOv8 detector
+opencv-python>=4.8.0      # video / image I/O and visualization
+numpy>=1.24.0
+torch>=2.0.0              # inference backend (GPU used automatically if available)
+scipy>=1.10.0             # Hungarian assignment used by the bundled Deep SORT
+deep-sort-realtime>=1.3.2 # tracker used by optimised8l.py
