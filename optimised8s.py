@@ -1,6 +1,7 @@
 import threading
 
 import cv2
+import numpy as np
 import torch
 from ultralytics import YOLO
 
@@ -71,6 +72,14 @@ def _run_stream(cap):
 
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(WINDOW, 960, 600)
+    # Paint a placeholder so the window is actually realised on screen before
+    # the first (slow) detection arrives. Without this, the window-closed check
+    # below can misfire on a not-yet-painted window and exit instantly.
+    placeholder = np.zeros((480, 640, 3), dtype=np.uint8)
+    cv2.putText(placeholder, "Starting detection...", (130, 240),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+    cv2.imshow(WINDOW, placeholder)
+    cv2.waitKey(1)
     try:
         while not state["stop"]:
             with lock:
