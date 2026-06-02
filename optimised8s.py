@@ -16,6 +16,22 @@ video_path = 'track.mp4'
 
 WINDOW = 'YOLOv8 Detection'
 
+# --- Class filtering ---------------------------------------------------------
+# Look-ups built from the loaded model (yolov8s ships with the 80 COCO classes).
+CLASS_NAMES = model.names                       # {0: 'person', 1: 'bicycle', ...}
+NAME_TO_ID = {name.lower(): i for i, name in CLASS_NAMES.items()}
+
+# Active filter: a list of class ids to keep, or None to detect everything.
+# YOLO accepts `classes=None` (all) or `classes=[ids...]` directly on the call.
+selected_class_ids = None
+
+
+def filter_summary():
+    """Human-readable description of what is currently being detected."""
+    if not selected_class_ids:
+        return "all classes"
+    return ", ".join(CLASS_NAMES[i] for i in selected_class_ids)
+
 
 def _window_closed(name):
     """Return True if the user closed the window with the title-bar [X]."""
@@ -32,7 +48,7 @@ def detect_from_image(path):
         print(f"Error: unable to read image '{path}'.")
         return
 
-    annotated = model(image, verbose=False)[0].plot()
+    annotated = model(image, classes=selected_class_ids, verbose=False)[0].plot()
 
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(WINDOW, 960, 600)
@@ -62,7 +78,7 @@ def _run_stream(cap):
             if not ret:                       # end of the video stream
                 break
             frame = cv2.resize(frame, (640, 480))
-            annotated = model(frame, verbose=False)[0].plot()
+            annotated = model(frame, classes=selected_class_ids, verbose=False)[0].plot()
             with lock:
                 state["frame"] = annotated
         state["stop"] = True                  # tell the main loop we're done
@@ -112,36 +128,105 @@ def detect_from_webcam():
     _run_stream(cap)
 
 
+def print_class_names():
+    """List every available class id and name (handy when picking a filter)."""
+    print("\nAvailable classes:")
+    ids = sorted(CLASS_NAMES)
+    # Print in two columns to keep the long COCO list compact.
+    half = (len(ids) + 1) // 2
+    for left, right in zip(ids[:half], ids[half:] + [None]):
+        line = f"  {left:>2} {CLASS_NAMES[left]:<16}"
+        if right is not None:
+            line += f"  {right:>2} {CLASS_NAMES[right]}"
+        print(line)
+
+
+def configure_classes():
+    """Let the user restrict detection to a subset of the 80 COCO classes."""
+    global selected_class_ids
+    while True:
+        print(f"\nCurrently detecting: {filter_summary()}")
+        print("Enter class names separated by commas (e.g. person, car, dog).")
+        print("  'all'  -> detect everything    'list' -> show all class names"
+              "    Enter -> keep current")
+        try:
+            raw = input("Classes> ").strip()
+        except EOFError:
+            return
+        if not raw:
+            return
+        low = raw.lower()
+        if low == 'list':
+            print_class_names()
+            continue
+        if low == 'all':
+            selected_class_ids = None
+            print("Filter cleared — detecting all classes.")
+            return
+        wanted, unknown = [], []
+        for token in raw.split(','):
+            name = token.strip().lower()
+            if not name:
+                continue
+            if name in NAME_TO_ID:
+                cid = NAME_TO_ID[name]
+                if cid not in wanted:
+                    wanted.append(cid)
+            else:
+                unknown.append(token.strip())
+        if unknown:
+            print("Unknown class name(s):", ", ".join(unknown), "(try 'list')")
+        if wanted:
+            selected_class_ids = wanted
+            print("Now detecting:", filter_summary())
+            return
+        print("No valid classes entered — try again.")
+
+
 def get_user_choice():
-    """Show the menu and return a validated choice (re-asks on bad input)."""
-    menu = (
+    """Print the menu (with the live class filter) once, then return a choice.
+
+    On bad input we only re-ask the one-line prompt instead of reprinting the
+    whole menu, so the console stays tidy.
+    """
+    print(
         "\n=== Real-Time Object Detection (YOLOv8) ===\n"
         "  [1] Image        - detect on the sample image\n"
         "  [2] Video        - detect on a video file\n"
         "  [3] Live Camera  - detect from your webcam\n"
+        f"  [4] Classes      - choose objects to detect (now: {filter_summary()})\n"
         "  [q] Quit\n"
-        "Tip: inside the window, press 'q' or ESC (or click [X]) to stop.\n"
+        "Tip: inside the window, press 'q' or ESC (or click [X]) to stop."
     )
     while True:
-        print(menu)
-        choice = input("Select an option (1/2/3/q): ").strip().lower()
-        if choice in ('1', '2', '3', 'q'):
+        try:
+            choice = input("Select an option (1/2/3/4/q): ").strip().lower()
+        except EOFError:                       # e.g. piped/closed stdin
+            return 'q'
+        if choice in ('1', '2', '3', '4', 'q'):
             return choice
-        print("Invalid choice — please enter 1, 2, 3, or q.")
+        print("Invalid choice — please enter 1, 2, 3, 4, or q.")
 
 
 def main():
-    choice = get_user_choice()
-    if choice == 'q':
-        print("Bye!")
-        return
+    """Loop the menu so the user can run as many detections as they like;
+    only 'q' (or Ctrl-C) leaves the program."""
+    actions = {
+        '1': lambda: detect_from_image(image_path),
+        '2': lambda: detect_from_video(video_path),
+        '3': detect_from_webcam,
+        '4': configure_classes,
+    }
     try:
-        if choice == '1':
-            detect_from_image(image_path)
-        elif choice == '2':
-            detect_from_video(video_path)
-        elif choice == '3':
-            detect_from_webcam()
+        while True:
+            choice = get_user_choice()
+            if choice == 'q':
+                print("Bye!")
+                return
+            try:
+                actions[choice]()
+            finally:
+                cv2.destroyAllWindows()       # always clean up before re-showing the menu
     except KeyboardInterrupt:
         print("\nInterrupted.")
     finally:
